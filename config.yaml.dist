@@ -147,6 +147,11 @@ web:
 #     tokenTypes:
 #       - urn:ietf:params:oauth:token-type:id_token
 #       - urn:ietf:params:oauth:token-type:id-jag
+#
+#   # Enable Dynamic Client Registration (DCR) (RFC 7591)
+#   # dcr:
+#     # enable: false
+#     # secret: "a-secure-random-32-byte-secret-key"
 
 # Static clients registered in Dex by default.
 #
