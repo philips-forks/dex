@@ -32,6 +32,7 @@ type Handler struct {
 	PKCEMethods     []string
 	SessionsEnabled bool
 	IDJAGEnabled    bool
+	EnableDCR       bool
 
 	// Now is the clock, for tests. Defaults to time.Now.
 	Now func() time.Time
@@ -55,14 +56,15 @@ func (h *Handler) Mount(m router.Mux) {
 
 // Document is the OIDC discovery document.
 type Document struct {
-	Issuer         string `json:"issuer"`
-	Auth           string `json:"authorization_endpoint"`
-	Token          string `json:"token_endpoint"`
-	Keys           string `json:"jwks_uri"`
-	UserInfo       string `json:"userinfo_endpoint"`
-	DeviceEndpoint string `json:"device_authorization_endpoint"`
-	Introspect     string `json:"introspection_endpoint"`
-	EndSession     string `json:"end_session_endpoint,omitempty"`
+	Issuer               string `json:"issuer"`
+	Auth                 string `json:"authorization_endpoint"`
+	Token                string `json:"token_endpoint"`
+	Keys                 string `json:"jwks_uri"`
+	UserInfo             string `json:"userinfo_endpoint"`
+	DeviceEndpoint       string `json:"device_authorization_endpoint"`
+	Introspect           string `json:"introspection_endpoint"`
+	EndSession           string `json:"end_session_endpoint,omitempty"`
+	RegistrationEndpoint string `json:"registration_endpoint,omitempty"`
 	// BackchannelLogout and BackchannelLogoutSession advertise OIDC Back-Channel
 	// Logout 1.0. Both are omitted rather than sent as false when sessions are off,
 	// matching how end_session_endpoint disappears with them.
@@ -247,6 +249,10 @@ func (h *Handler) construct(ctx context.Context) (Document, error) {
 
 	if h.IDJAGEnabled {
 		d.IdentityChainingTokenTypes = []string{oauth2.TokenTypeIDJAG}
+	}
+
+	if h.EnableDCR {
+		d.RegistrationEndpoint = h.IssuerURL.AbsURL("/register")
 	}
 
 	return d, err
