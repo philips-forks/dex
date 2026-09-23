@@ -1590,6 +1590,10 @@ func TestLoginKeepsOnlyLogoutDataInAuthSession(t *testing.T) {
 	registerTestConnector(t, server, "plain-callback", loginCallbackConnector{data: []byte(`{"refreshToken":"upstream-secret"}`)})
 	registerTestConnector(t, server, "logout-callback", logoutDataCallbackConnector{loginCallbackConnector{data: []byte("claims+logout-fields")}})
 
+	require.NoError(t, server.storage.CreateClient(ctx, storage.Client{
+		ID: "test",
+	}))
+
 	for _, tc := range []struct {
 		connectorID string
 		want        []byte
