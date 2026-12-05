@@ -145,10 +145,11 @@ func (c *conn) CreateAuthRequest(ctx context.Context, a storage.AuthRequest) err
 			hmac_key,
 			mfa_validated,
 			webauthn_session_data,
-			prompt, max_age, auth_time
+			prompt, max_age, auth_time,
+			resource
 		)
 		values (
-			$1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26
+			$1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27
 		);
 	`,
 		a.ID, a.ClientID, encoder(a.ResponseTypes), encoder(a.Scopes), a.RedirectURI, a.Nonce, a.State,
@@ -162,6 +163,7 @@ func (c *conn) CreateAuthRequest(ctx context.Context, a storage.AuthRequest) err
 		a.MFAValidated,
 		a.WebAuthnSessionData,
 		a.Prompt, a.MaxAge, a.AuthTime,
+		a.Resource,
 	)
 	if err != nil {
 		if c.alreadyExistsCheck(err) {
@@ -197,8 +199,9 @@ func (c *conn) UpdateAuthRequest(ctx context.Context, id string, updater func(a 
 				hmac_key = $20,
 				mfa_validated = $21,
 				webauthn_session_data = $22,
-				prompt = $23, max_age = $24, auth_time = $25
-			where id = $26;
+				prompt = $23, max_age = $24, auth_time = $25,
+				resource = $26
+			where id = $27;
 		`,
 			a.ClientID, encoder(a.ResponseTypes), encoder(a.Scopes), a.RedirectURI, a.Nonce, a.State,
 			a.ForceApprovalPrompt, a.LoggedIn,
@@ -211,6 +214,7 @@ func (c *conn) UpdateAuthRequest(ctx context.Context, id string, updater func(a 
 			a.MFAValidated,
 			a.WebAuthnSessionData,
 			a.Prompt, a.MaxAge, a.AuthTime,
+			a.Resource,
 			r.ID,
 		)
 		if err != nil {
@@ -235,7 +239,8 @@ func getAuthRequest(ctx context.Context, q querier, id string) (a storage.AuthRe
 			code_challenge, code_challenge_method, hmac_key,
 			mfa_validated,
 			webauthn_session_data,
-			prompt, max_age, auth_time
+			prompt, max_age, auth_time,
+			resource
 		from auth_request where id = $1;
 	`, id).Scan(
 		&a.ID, &a.ClientID, decoder(&a.ResponseTypes), decoder(&a.Scopes), &a.RedirectURI, &a.Nonce, &a.State,
@@ -248,6 +253,7 @@ func getAuthRequest(ctx context.Context, q querier, id string) (a storage.AuthRe
 		&a.MFAValidated,
 		&a.WebAuthnSessionData,
 		&a.Prompt, &a.MaxAge, &a.AuthTime,
+		&a.Resource,
 	)
 	if err != nil {
 		if err == sql.ErrNoRows {
@@ -268,15 +274,17 @@ func (c *conn) CreateAuthCode(ctx context.Context, a storage.AuthCode) error {
 			connector_id, connector_data,
 			expiry,
 			code_challenge, code_challenge_method,
-			auth_time, session_id
+			auth_time, session_id,
+			resource
 		)
-		values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18);
+		values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19);
 	`,
 		a.ID, a.ClientID, encoder(a.Scopes), a.Nonce, a.RedirectURI, a.Claims.UserID,
 		a.Claims.Username, a.Claims.PreferredUsername, a.Claims.Email, a.Claims.EmailVerified,
 		encoder(a.Claims.Groups), a.ConnectorID, a.ConnectorData, a.Expiry,
 		a.PKCE.CodeChallenge, a.PKCE.CodeChallengeMethod,
 		a.AuthTime, a.SessionID,
+		a.Resource,
 	)
 	if err != nil {
 		if c.alreadyExistsCheck(err) {
@@ -296,7 +304,8 @@ func (c *conn) GetAuthCode(ctx context.Context, id string) (a storage.AuthCode, 
 			connector_id, connector_data,
 			expiry,
 			code_challenge, code_challenge_method,
-			auth_time, session_id
+			auth_time, session_id,
+			resource
 		from auth_code where id = $1;
 	`, id).Scan(
 		&a.ID, &a.ClientID, decoder(&a.Scopes), &a.Nonce, &a.RedirectURI, &a.Claims.UserID,
@@ -304,6 +313,7 @@ func (c *conn) GetAuthCode(ctx context.Context, id string) (a storage.AuthCode, 
 		decoder(&a.Claims.Groups), &a.ConnectorID, &a.ConnectorData, &a.Expiry,
 		&a.PKCE.CodeChallenge, &a.PKCE.CodeChallengeMethod,
 		&a.AuthTime, &a.SessionID,
+		&a.Resource,
 	)
 	if err != nil {
 		if err == sql.ErrNoRows {

@@ -302,6 +302,11 @@ type AuthRequest struct {
 	Nonce         string
 	State         string
 
+	// Resource is the RFC 8707 resource indicator, if the client supplied one.
+	// Carried into the issued AuthCode and, from there, into the access
+	// token's audience - never the ID token's.
+	Resource string
+
 	// The client has indicated that the end user must be shown an approval prompt
 	// on all requests. The server cannot cache their initial action for subsequent
 	// attempts.
@@ -377,6 +382,11 @@ type AuthCode struct {
 
 	// Scopes authorized by the end user for the client.
 	Scopes []string
+
+	// Resource is the RFC 8707 resource indicator carried over from the
+	// AuthRequest, if the client supplied one. Used to set the access
+	// token's audience at exchange time - never the ID token's.
+	Resource string
 
 	// Authentication data provided by an upstream source.
 	ConnectorID   string

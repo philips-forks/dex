@@ -519,4 +519,13 @@ var migrations = []migration{
 				add column allowed_groups bytea;`,
 		},
 	},
+	{
+		// RFC 8707 resource indicator, carried from the authorization request
+		// into the issued code, then into the access token's audience at
+		// exchange time.
+		stmts: []string{
+			`alter table auth_request add column resource text not null default '';`,
+			`alter table auth_code add column resource text not null default '';`,
+		},
+	},
 }
