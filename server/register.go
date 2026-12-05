@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
@@ -15,6 +16,19 @@ import (
 
 	"github.com/dexidp/dex/storage"
 )
+
+// isLoopbackHost reports whether host (already stripped of any port by
+// url.URL.Hostname) names a loopback address: 127.0.0.1/8, ::1, or the
+// literal hostname "localhost". Used to allow http (not https) redirect
+// URIs only for native/CLI clients redirecting to their own local listener,
+// per RFC 8252 §8.3.
+func isLoopbackHost(host string) bool {
+	if host == "localhost" {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
+}
 
 type dcrRequest struct {
 	RedirectURIs            []string         `json:"redirect_uris"`
@@ -101,6 +115,16 @@ func (s *Server) handleRegister(w http.ResponseWriter, r *http.Request) {
 			s.writeDCRError(w, "invalid_redirect_uri", "Invalid redirect URI: "+uriStr, http.StatusBadRequest)
 			return
 		}
+		// RFC 8252 §8.3: a redirect URI must be https, or http restricted to
+		// a loopback interface (native/CLI clients redirecting to their own
+		// localhost listener). Anything else (plain http to a non-loopback
+		// host, or an exotic scheme) would let a self-registered client's
+		// authorization code be delivered in the clear or to an ambiguous
+		// handler.
+		if u.Scheme != "https" && !(u.Scheme == "http" && isLoopbackHost(u.Hostname())) {
+			s.writeDCRError(w, "invalid_redirect_uri", "Redirect URI must use https, or http on a loopback address: "+uriStr, http.StatusBadRequest)
+			return
+		}
 	}
 
 	// Determine token_endpoint_auth_method
@@ -159,6 +183,7 @@ func (s *Server) handleRegister(w http.ResponseWriter, r *http.Request) {
 		Secret:       clientSecret,
 		RedirectURIs: req.RedirectURIs,
 		Public:       isPublic,
+		Dynamic:      true,
 		Name:         req.ClientName,
 		LogoURL:      req.LogoURI,
 	}
