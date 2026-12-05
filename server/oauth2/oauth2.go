@@ -1,5 +1,10 @@
 package oauth2
 
+import (
+	"net/url"
+	"strings"
+)
+
 // Error codes returned in OAuth2/OIDC error responses (RFC 6749 §5.2, the OIDC
 // Core spec, RFC 6750 for bearer token use, and RFC 7662 for token introspection).
 const (
@@ -81,3 +86,12 @@ const (
 	PKCEMethodPlain = "plain"
 	PKCEMethodS256  = "S256"
 )
+
+// ValidResource reports whether resource is an absolute URI without a
+// fragment (RFC 8707 §2) - the shape required of both the authorization and
+// token endpoints' "resource" parameter, and of a token-exchange request's
+// "resource" parameter.
+func ValidResource(resource string) bool {
+	u, err := url.Parse(resource)
+	return err == nil && u.IsAbs() && u.Fragment == "" && !strings.Contains(resource, "#")
+}

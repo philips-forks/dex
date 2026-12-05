@@ -100,6 +100,7 @@ func ExchangeAuthCode(ctx context.Context, s storage.Storage, conns *connectors.
 		Nonce:         authCode.Nonce,
 		AuthTime:      authCode.AuthTime,
 		ConnectorData: authCode.ConnectorData,
+		Resource:      authCode.Resource,
 
 		// Stamped on the code while the browser was still here: the token endpoint
 		// has no cookie to consult, and resolving the session from the user would

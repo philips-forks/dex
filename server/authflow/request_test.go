@@ -445,6 +445,59 @@ func TestParseAuthorizationRequest(t *testing.T) {
 				"scope":                 "openid email profile",
 			},
 		},
+		{
+			name: "resource parameter, valid absolute URI, accepted",
+			clients: []storage.Client{
+				{
+					ID:           "bar",
+					RedirectURIs: []string{"https://example.com/bar"},
+				},
+			},
+			supportedResponseTypes: []string{"code"},
+			queryParams: map[string]string{
+				"client_id":     "bar",
+				"redirect_uri":  "https://example.com/bar",
+				"response_type": "code",
+				"scope":         "openid",
+				"resource":      "https://api.example.com",
+			},
+		},
+		{
+			name: "resource parameter, relative URI, rejected",
+			clients: []storage.Client{
+				{
+					ID:           "bar",
+					RedirectURIs: []string{"https://example.com/bar"},
+				},
+			},
+			supportedResponseTypes: []string{"code"},
+			queryParams: map[string]string{
+				"client_id":     "bar",
+				"redirect_uri":  "https://example.com/bar",
+				"response_type": "code",
+				"scope":         "openid",
+				"resource":      "/not-absolute",
+			},
+			expectedError: &redirectedAuthErr{Type: oauth2.InvalidTarget},
+		},
+		{
+			name: "resource parameter, URI with fragment, rejected",
+			clients: []storage.Client{
+				{
+					ID:           "bar",
+					RedirectURIs: []string{"https://example.com/bar"},
+				},
+			},
+			supportedResponseTypes: []string{"code"},
+			queryParams: map[string]string{
+				"client_id":     "bar",
+				"redirect_uri":  "https://example.com/bar",
+				"response_type": "code",
+				"scope":         "openid",
+				"resource":      "https://api.example.com/#frag",
+			},
+			expectedError: &redirectedAuthErr{Type: oauth2.InvalidTarget},
+		},
 	}
 
 	for _, tc := range tests {
@@ -503,6 +556,56 @@ func TestParseAuthorizationRequest(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestParseAuthorizationRequest_Resource(t *testing.T) {
+	client := storage.Client{ID: "bar", RedirectURIs: []string{"https://example.com/bar"}}
+
+	newReq := func(t *testing.T, params url.Values) (*storage.AuthRequest, error) {
+		t.Helper()
+		httpServer, server := newTestHandler(t, func(c *testFlowConfig) {
+			c.SupportedResponseTypes = toResponseTypeSet([]string{"code"})
+			c.Storage = storage.WithStaticClients(c.Storage, []storage.Client{client})
+		})
+		defer httpServer.Close()
+		req := httptest.NewRequest("GET", httpServer.URL+"/auth?"+params.Encode(), nil)
+		authReq, _, err := server.parseAuthorizationRequest(req)
+		return authReq, err
+	}
+
+	baseParams := func() url.Values {
+		return url.Values{
+			"client_id":     {"bar"},
+			"redirect_uri":  {"https://example.com/bar"},
+			"response_type": {"code"},
+			"scope":         {"openid"},
+		}
+	}
+
+	t.Run("populates AuthRequest.Resource", func(t *testing.T) {
+		params := baseParams()
+		params.Set("resource", "https://api.example.com")
+		authReq, err := newReq(t, params)
+		require.NoError(t, err)
+		require.Equal(t, "https://api.example.com", authReq.Resource)
+	})
+
+	t.Run("leaves Resource empty when not supplied", func(t *testing.T) {
+		authReq, err := newReq(t, baseParams())
+		require.NoError(t, err)
+		require.Empty(t, authReq.Resource)
+	})
+
+	t.Run("rejects more than one resource parameter", func(t *testing.T) {
+		params := baseParams()
+		params.Add("resource", "https://api.example.com")
+		params.Add("resource", "https://other.example.com")
+		_, err := newReq(t, params)
+		require.Error(t, err)
+		redirErr, ok := err.(*redirectedAuthErr)
+		require.True(t, ok, "expected redirectedAuthErr, got %T", err)
+		require.Equal(t, oauth2.InvalidTarget, redirErr.Type)
+	})
 }
 
 func TestParseAuthorizationRequestDeviceCallbackNonRootIssuer(t *testing.T) {
