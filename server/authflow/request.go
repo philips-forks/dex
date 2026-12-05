@@ -271,6 +271,22 @@ func (h *Handler) parseAuthorizationRequest(r *http.Request) (*storage.AuthReque
 		return nil, "", newredirectedAuthErr(oauth2.InvalidRequest, "PKCE is required. The code_challenge parameter must be provided.")
 	}
 
+	// RFC 8707 resource indicator: at most one resource is supported (the
+	// draft and RFC 8707 §2 both allow multiple, but dex only ever issues a
+	// single-audience access token, so there's nothing a second value could
+	// mean here).
+	resources := q["resource"]
+	if len(resources) > 1 {
+		return nil, "", newredirectedAuthErr(oauth2.InvalidTarget, "At most one resource parameter is supported.")
+	}
+	resource := ""
+	if len(resources) == 1 {
+		resource = resources[0]
+		if !oauth2.ValidResource(resource) {
+			return nil, "", newredirectedAuthErr(oauth2.InvalidTarget, "resource must be an absolute URI without a fragment.")
+		}
+	}
+
 	var (
 		unrecognized  []string
 		invalidScopes []string
@@ -393,6 +409,7 @@ func (h *Handler) parseAuthorizationRequest(r *http.Request) (*storage.AuthReque
 		RedirectURI:         redirectURI,
 		ResponseTypes:       responseTypes,
 		ConnectorID:         connectorID,
+		Resource:            resource,
 		PKCE: storage.PKCE{
 			CodeChallenge:       codeChallenge,
 			CodeChallengeMethod: codeChallengeMethod,
