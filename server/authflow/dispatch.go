@@ -82,8 +82,29 @@ func (h *Handler) dispatch(w http.ResponseWriter, r *http.Request, authReq stora
 	}
 
 	// Consent: the "approved" verifier resolves it for this request; otherwise ask
-	// whether it can be skipped from persisted state.
-	if !consentApproved && !consent.Satisfied(ctx, h.Storage, h.SkipApproval, &authReq) {
+	// whether it can be skipped from persisted state. A dynamically
+	// (self-)registered client (storage.Client.Dynamic, set by RFC 7591
+	// POST /register) never gets the server-wide skip: its name, logo, and
+	// redirect URI are unreviewed, so skipping consent for it would let it
+	// silently mint a code/token for any user lured into visiting its
+	// authorization URL, with nothing on screen to show who is asking.
+	//
+	// Only a positive match (err == nil && client.Dynamic) overrides the
+	// configured skip: a lookup failure leaves the server's own setting
+	// untouched rather than failing closed. That is deliberate, not just
+	// lenient -- the attack this guards against requires the attacker's
+	// client to actually resolve (a non-existent client can never complete
+	// the flow regardless of consent), so there is no attack surface in
+	// the failure case, only legitimate ones (a storage hiccup, or an
+	// auth request whose client was never meant to be looked up here, as
+	// in the password/connector-callback login paths' own tests).
+	effectiveSkipApproval := h.SkipApproval
+	if effectiveSkipApproval {
+		if client, err := h.Storage.GetClient(ctx, authReq.ClientID); err == nil && client.Dynamic {
+			effectiveSkipApproval = false
+		}
+	}
+	if !consentApproved && !consent.Satisfied(ctx, h.Storage, effectiveSkipApproval, &authReq) {
 		if prompt.None() {
 			h.redirectWithError(w, r, &authReq, oauth2.InteractionRequired, "User interaction required")
 			return
