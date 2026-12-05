@@ -133,6 +133,79 @@ func TestDCRRegistration(t *testing.T) {
 		assert.True(t, storedClient.Public)
 	})
 
+	t.Run("self-registered clients are always marked Dynamic", func(t *testing.T) {
+		httpServer, server := newTestServer(t, func(c *Config) {
+			c.EnableDCR = true
+		})
+		defer httpServer.Close()
+
+		reqBody := dcrRequest{
+			ClientName:   "Self-Registered Client",
+			RedirectURIs: []string{"https://example.com/callback"},
+		}
+		bodyBytes, err := json.Marshal(reqBody)
+		require.NoError(t, err)
+
+		rr := httptest.NewRecorder()
+		req := httptest.NewRequest("POST", "/register", bytes.NewReader(bodyBytes))
+		req.Header.Set("Content-Type", "application/json")
+
+		server.ServeHTTP(rr, req)
+		require.Equal(t, http.StatusCreated, rr.Code)
+
+		var resp dcrResponse
+		require.NoError(t, json.NewDecoder(rr.Result().Body).Decode(&resp))
+
+		// Dynamic must be set so the consent screen is forced for this client
+		// regardless of the server-wide skipApprovalScreen setting — a
+		// self-registered client's identity/redirect URI is unreviewed.
+		storedClient, err := server.storage.GetClient(t.Context(), resp.ClientID)
+		require.NoError(t, err)
+		assert.True(t, storedClient.Dynamic,
+			"a client created via POST /register must be marked Dynamic")
+	})
+
+	t.Run("redirect URI must be https or loopback http", func(t *testing.T) {
+		httpServer, server := newTestServer(t, func(c *Config) {
+			c.EnableDCR = true
+		})
+		defer httpServer.Close()
+
+		cases := []struct {
+			name string
+			uri  string
+			want int
+		}{
+			{"plain http to a non-loopback host is rejected", "http://evil.example/callback", http.StatusBadRequest},
+			{"https is accepted", "https://example.com/callback", http.StatusCreated},
+			{"http to 127.0.0.1 is accepted (native/CLI client)", "http://127.0.0.1:51234/callback", http.StatusCreated},
+			{"http to localhost is accepted", "http://localhost:51234/callback", http.StatusCreated},
+			{"http to ::1 is accepted", "http://[::1]:51234/callback", http.StatusCreated},
+		}
+		for _, c := range cases {
+			t.Run(c.name, func(t *testing.T) {
+				reqBody := dcrRequest{
+					ClientName:   "Scheme Test Client",
+					RedirectURIs: []string{c.uri},
+				}
+				bodyBytes, err := json.Marshal(reqBody)
+				require.NoError(t, err)
+
+				rr := httptest.NewRecorder()
+				req := httptest.NewRequest("POST", "/register", bytes.NewReader(bodyBytes))
+				req.Header.Set("Content-Type", "application/json")
+
+				server.ServeHTTP(rr, req)
+				assert.Equal(t, c.want, rr.Code, "redirect_uri %q", c.uri)
+				if c.want == http.StatusBadRequest {
+					var errResp map[string]string
+					require.NoError(t, json.NewDecoder(rr.Result().Body).Decode(&errResp))
+					assert.Equal(t, "invalid_redirect_uri", errResp["error"])
+				}
+			})
+		}
+	})
+
 	t.Run("method must be POST", func(t *testing.T) {
 		httpServer, server := newTestServer(t, func(c *Config) {
 			c.EnableDCR = true
