@@ -558,4 +558,36 @@ var migrations = []migration{
 			`alter table auth_code add column resource text not null default '';`,
 		},
 	},
+	{
+		// Marks a client created via RFC 7591 self-registration (POST
+		// /register), so the consent screen can be forced for it regardless
+		// of the server-wide skipApprovalScreen setting. See
+		// storage.Client.Dynamic.
+		//
+		// IF NOT EXISTS (Postgres only) for the same reason as the
+		// allowed_groups migration above: concurrent replicas can race this
+		// ALTER TABLE at startup.
+		stmts: []string{
+			`
+			alter table client
+				add column if not exists dynamic boolean not null default false;`,
+		},
+		flavor: &flavorPostgres,
+	},
+	{
+		stmts: []string{
+			`
+			alter table client
+				add column dynamic boolean not null default false;`,
+		},
+		flavor: &flavorSQLite3,
+	},
+	{
+		stmts: []string{
+			`
+			alter table client
+				add column dynamic boolean not null default false;`,
+		},
+		flavor: &flavorMySQL,
+	},
 }
