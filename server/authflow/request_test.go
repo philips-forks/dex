@@ -316,6 +316,71 @@ func TestParseAuthorizationRequest(t *testing.T) {
 			expectedError: &redirectedAuthErr{Type: oauth2.InvalidRequest},
 		},
 		{
+			name: "public client, no code_challenge provided, PKCE not globally enforced",
+			clients: []storage.Client{
+				{
+					ID:           "public-bar",
+					Public:       true,
+					RedirectURIs: []string{"https://example.com/bar"},
+				},
+			},
+			supportedResponseTypes: []string{"code"},
+			pkce: PKCEConfig{
+				CodeChallengeMethodsSupported: []string{"S256", "plain"},
+			},
+			queryParams: map[string]string{
+				"client_id":     "public-bar",
+				"redirect_uri":  "https://example.com/bar",
+				"response_type": "code",
+				"scope":         "openid email profile",
+			},
+			expectedError: &redirectedAuthErr{Type: oauth2.InvalidRequest},
+		},
+		{
+			name: "public client, code_challenge provided, PKCE not globally enforced",
+			clients: []storage.Client{
+				{
+					ID:           "public-bar",
+					Public:       true,
+					RedirectURIs: []string{"https://example.com/bar"},
+				},
+			},
+			supportedResponseTypes: []string{"code"},
+			pkce: PKCEConfig{
+				CodeChallengeMethodsSupported: []string{"S256", "plain"},
+			},
+			queryParams: map[string]string{
+				"client_id":             "public-bar",
+				"redirect_uri":          "https://example.com/bar",
+				"response_type":         "code",
+				"code_challenge":        "123",
+				"code_challenge_method": "S256",
+				"scope":                 "openid email profile",
+			},
+			expectedError: nil,
+		},
+		{
+			name: "confidential client, no code_challenge provided, PKCE not globally enforced",
+			clients: []storage.Client{
+				{
+					ID:           "confidential-bar",
+					Secret:       "shh",
+					RedirectURIs: []string{"https://example.com/bar"},
+				},
+			},
+			supportedResponseTypes: []string{"code"},
+			pkce: PKCEConfig{
+				CodeChallengeMethodsSupported: []string{"S256", "plain"},
+			},
+			queryParams: map[string]string{
+				"client_id":     "confidential-bar",
+				"redirect_uri":  "https://example.com/bar",
+				"response_type": "code",
+				"scope":         "openid email profile",
+			},
+			expectedError: nil,
+		},
+		{
 			name: "PKCE enforced, code_challenge provided",
 			clients: []storage.Client{
 				{
