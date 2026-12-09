@@ -252,10 +252,39 @@ func (h *Handler) parseAuthorizationRequest(r *http.Request) (*storage.AuthReque
 		return nil, "", newredirectedAuthErr(oauth2.InvalidRequest, "Unsupported PKCE challenge method (%q).", codeChallengeMethod)
 	}
 
-	// Enforce PKCE if configured.
+	// Enforce PKCE if configured, or unconditionally for a public client: a
+	// public client (DCR-registered clients are always public, see register.go)
+	// has no secret, so AuthenticateClient's empty-secret compare lets anyone
+	// claiming its client_id redeem a code at /token. PKCE is the only thing
+	// binding the code to whoever actually started this request.
 	// https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-12#section-4.1.1
-	if h.PKCE.Enforce && codeChallenge == "" {
+	// https://datatracker.ietf.org/doc/html/rfc9700#section-2.1.1
+	//
+	// Exempt the device-flow callback (and the OOB "redirect"): neither is a
+	// real browser redirect an attacker could intercept a code from. The
+	// device callback is this server issuing itself a code over its own
+	// /auth call (redirectURI was already rewritten to its absolute form
+	// above when this is a public client using it), and OOB requires the
+	// code to be read back by the same party that started the flow.
+	isUnredirectedFlow := redirectURI == h.IssuerURL.AbsPath(oauth2.DeviceCallbackURI) || redirectURI == oauth2.RedirectURIOOB
+	if (h.PKCE.Enforce || client.Public) && codeChallenge == "" && !isUnredirectedFlow {
 		return nil, "", newredirectedAuthErr(oauth2.InvalidRequest, "PKCE is required. The code_challenge parameter must be provided.")
+	}
+
+	// RFC 8707 resource indicator: at most one resource is supported (the
+	// draft and RFC 8707 §2 both allow multiple, but dex only ever issues a
+	// single-audience access token, so there's nothing a second value could
+	// mean here).
+	resources := q["resource"]
+	if len(resources) > 1 {
+		return nil, "", newredirectedAuthErr(oauth2.InvalidTarget, "At most one resource parameter is supported.")
+	}
+	resource := ""
+	if len(resources) == 1 {
+		resource = resources[0]
+		if !oauth2.ValidResource(resource) {
+			return nil, "", newredirectedAuthErr(oauth2.InvalidTarget, "resource must be an absolute URI without a fragment.")
+		}
 	}
 
 	var (
@@ -380,6 +409,7 @@ func (h *Handler) parseAuthorizationRequest(r *http.Request) (*storage.AuthReque
 		RedirectURI:         redirectURI,
 		ResponseTypes:       responseTypes,
 		ConnectorID:         connectorID,
+		Resource:            resource,
 		PKCE: storage.PKCE{
 			CodeChallenge:       codeChallenge,
 			CodeChallengeMethod: codeChallengeMethod,
