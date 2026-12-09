@@ -302,6 +302,8 @@ type OAuth2 struct {
 	TokenExchange TokenExchange `json:"tokenExchange"`
 	// DCR configuration
 	DCR DCR `json:"dcr"`
+	// List of additional scope prefixes to allow
+	AllowedScopePrefixes []string `json:"allowedScopePrefixes"`
 }
 
 // TokenExchange holds the token exchange (RFC 8693) configuration.
