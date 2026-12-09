@@ -513,6 +513,43 @@ var migrations = []migration{
 		},
 	},
 	{
+		// IF NOT EXISTS (Postgres only; MySQL/SQLite3 below keep the plain
+		// form unchanged - this package's own migrate_test.go runs the
+		// SQLite3 copy against a real driver, and it rejects the IF NOT
+		// EXISTS syntax outright): a live environment can reach this
+		// migration having already added the column outside of this
+		// migration's own tracked transaction - observed in production as
+		// two replicas racing to run it concurrently, where the loser's
+		// ALTER TABLE blocks on the winner's ACCESS EXCLUSIVE lock, then
+		// fails with "already exists" once unblocked (the winner's commit
+		// is already visible), without ever reaching its own "insert into
+		// migrations" to record progress - so every subsequent attempt (new
+		// pod, restart) repeats the same failure forever instead of
+		// self-healing.
+		stmts: []string{
+			`
+			alter table client
+				add column if not exists allowed_groups bytea;`,
+		},
+		flavor: &flavorPostgres,
+	},
+	{
+		stmts: []string{
+			`
+			alter table client
+				add column allowed_groups bytea;`,
+		},
+		flavor: &flavorSQLite3,
+	},
+	{
+		stmts: []string{
+			`
+			alter table client
+				add column allowed_groups bytea;`,
+		},
+		flavor: &flavorMySQL,
+	},
+	{
 		// RFC 8707 resource indicator, carried from the authorization request
 		// into the issued code, then into the access token's audience at
 		// exchange time.
@@ -527,10 +564,9 @@ var migrations = []migration{
 		// of the server-wide skipApprovalScreen setting. See
 		// storage.Client.Dynamic.
 		//
-		// IF NOT EXISTS (Postgres only): concurrent replicas can race this
-		// ALTER TABLE at startup, same failure mode as any other
-		// add-column-to-an-existing-table migration run by more than one
-		// replica at once.
+		// IF NOT EXISTS (Postgres only) for the same reason as the
+		// allowed_groups migration above: concurrent replicas can race this
+		// ALTER TABLE at startup.
 		stmts: []string{
 			`
 			alter table client
