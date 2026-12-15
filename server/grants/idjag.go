@@ -4,7 +4,6 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
-	"net/url"
 	"slices"
 	"strings"
 	"time"
@@ -126,7 +125,7 @@ func (g *idJAG) Authorize(ctx context.Context, req *Request, client storage.Clie
 	if len(req.Resource) > 1 {
 		return nil, reject("invalid_resource", &oauth2.Error{Type: oauth2.InvalidRequest, Description: "At most one resource is supported.", Status: http.StatusBadRequest})
 	}
-	if len(req.Resource) == 1 && !validResource(req.Resource[0]) {
+	if len(req.Resource) == 1 && !oauth2.ValidResource(req.Resource[0]) {
 		return nil, reject("invalid_resource", &oauth2.Error{Type: oauth2.InvalidTarget, Description: "resource must be an absolute URI without a fragment.", Status: http.StatusBadRequest})
 	}
 	if req.SubjectTokenType != oauth2.TokenTypeID {
@@ -246,13 +245,6 @@ func (c IDJAGConfig) evaluate(clientID, audience string, scopes []string) ([]str
 		return nil, idJAGNoScopeAllowed
 	}
 	return granted, ""
-}
-
-// validResource reports whether resource is an absolute URI without a fragment
-// (RFC 8707 §2).
-func validResource(resource string) bool {
-	u, err := url.Parse(resource)
-	return err == nil && u.IsAbs() && u.Fragment == "" && !strings.Contains(resource, "#")
 }
 
 func (m *IDJAGMetrics) reject() {

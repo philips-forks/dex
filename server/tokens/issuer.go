@@ -97,18 +97,20 @@ func (i *Issuer) SignAccessToken(ctx context.Context, auth Authorization) (strin
 	if i.TypedAccessTokenClients[auth.Client.ID] {
 		typ = signer.TypeAccessToken
 	}
-	return i.signToken(ctx, auth, storage.NewID(), "", typ)
+	return i.signToken(ctx, auth, storage.NewID(), "", typ, true)
 }
 
 // SignIDToken mints an ID token. accessToken/code, when set, contribute
 // at_hash/c_hash.
 func (i *Issuer) SignIDToken(ctx context.Context, auth Authorization, accessToken, code string) (string, time.Time, error) {
-	return i.signToken(ctx, auth, accessToken, code, "")
+	return i.signToken(ctx, auth, accessToken, code, "", false)
 }
 
 // signToken mints a JWT with ID token claims and the given typ header, omitted
-// when typ is empty.
-func (i *Issuer) signToken(ctx context.Context, auth Authorization, accessToken, code, typ string) (string, time.Time, error) {
+// when typ is empty. isAccessToken distinguishes the two callers above: an
+// RFC 8707 resource indicator only ever narrows the access token's audience,
+// never the ID token's, which always names the client itself.
+func (i *Issuer) signToken(ctx context.Context, auth Authorization, accessToken, code, typ string, isAccessToken bool) (string, time.Time, error) {
 	issuedAt := i.now()
 	expiry := issuedAt.Add(i.idTokensValidFor)
 
@@ -189,6 +191,12 @@ func (i *Issuer) signToken(ctx context.Context, auth Authorization, accessToken,
 	}
 
 	tok.Audience = GetAudience(clientID, auth.Scopes)
+	if isAccessToken && auth.Resource != "" {
+		// RFC 8707: a resource-bound access token is audience-restricted to
+		// that resource, replacing the client-ID/cross-client audience this
+		// token would otherwise carry.
+		tok.Audience = Audience{auth.Resource}
+	}
 	if len(tok.Audience) > 1 {
 		tok.AuthorizingParty = clientID
 	}

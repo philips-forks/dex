@@ -21,6 +21,11 @@ type Authorization struct {
 	AuthTime      time.Time
 	ConnectorData []byte
 
+	// Resource is the RFC 8707 resource indicator, if the client supplied
+	// one. When set, it replaces the access token's audience - never the ID
+	// token's, which always names the client itself.
+	Resource string
+
 	// SessionID is the browser session this authorization belongs to, emitted as
 	// the "sid" claim. Only the flows that actually pass through a browser set it.
 	// Resolving it from the user's identity instead would attach whatever session

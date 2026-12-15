@@ -299,6 +299,8 @@ type OAuth2 struct {
 	PKCE PKCE `json:"pkce"`
 	// TokenExchange configuration
 	TokenExchange TokenExchange `json:"tokenExchange"`
+	// DCR configuration
+	DCR DCR `json:"dcr"`
 }
 
 // TokenExchange holds the token exchange (RFC 8693) configuration.
@@ -311,6 +313,15 @@ type TokenExchange struct {
 
 func (t TokenExchange) idJAGEnabled() bool {
 	return slices.Contains(t.TokenTypes, oauth2.TokenTypeIDJAG)
+}
+
+// DCR holds the configuration for OAuth2 Dynamic Client Registration.
+type DCR struct {
+	// EnableDynamicClientRegistration enables dynamic client registration.
+	// Defaults to false.
+	Enable bool `json:"enable"`
+	// DCRSecret is a static secret key used to sign/verify dynamic client registration access tokens.
+	Secret string `json:"secret"`
 }
 
 // PKCE holds the PKCE (Proof Key for Code Exchange) configuration.

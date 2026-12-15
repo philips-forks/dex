@@ -3,8 +3,11 @@ package tokens
 import (
 	"crypto/rand"
 	"crypto/rsa"
+	"encoding/base64"
+	"encoding/json"
 	"log/slog"
 	"net/url"
+	"strings"
 	"testing"
 	"time"
 
@@ -16,6 +19,44 @@ import (
 	"github.com/dexidp/dex/storage"
 	"github.com/dexidp/dex/storage/memory"
 )
+
+// decodedClaims is the subset of IDTokenClaims these tests inspect. Audience
+// has a custom MarshalJSON (a single-element audience is written as a bare
+// string, per OIDC convention) but no corresponding UnmarshalJSON, so it's
+// decoded by hand below rather than straight into tokens.Audience.
+type decodedClaims struct {
+	Audience         any    `json:"aud"`
+	AuthorizingParty string `json:"azp,omitempty"`
+}
+
+func (c decodedClaims) audience() Audience {
+	switch v := c.Audience.(type) {
+	case string:
+		return Audience{v}
+	case []any:
+		aud := make(Audience, len(v))
+		for i, e := range v {
+			aud[i] = e.(string)
+		}
+		return aud
+	default:
+		return nil
+	}
+}
+
+// decodeClaims reads a signed JWT's claims without verifying its signature -
+// the issuer's own signer is already exercised elsewhere; these tests only
+// care about the claims it put in the payload.
+func decodeClaims(t *testing.T, token string) decodedClaims {
+	t.Helper()
+	parts := strings.Split(token, ".")
+	require.Len(t, parts, 3, "not a compact JWS")
+	raw, err := base64.RawURLEncoding.DecodeString(parts[1])
+	require.NoError(t, err)
+	var claims decodedClaims
+	require.NoError(t, json.Unmarshal(raw, &claims))
+	return claims
+}
 
 func newTestIssuer(t *testing.T) (*Issuer, storage.Storage) {
 	t.Helper()
@@ -111,4 +152,35 @@ func TestIssuerTokenTypes(t *testing.T) {
 	require.NoError(t, err)
 	_, ok = headerType(ts.AccessToken)
 	require.False(t, ok, "another client's access token has a typ")
+}
+
+// TestIssuerResourceIndicator checks that RFC 8707's resource indicator
+// narrows the access token's audience and leaves the ID token's untouched.
+func TestIssuerResourceIndicator(t *testing.T) {
+	iss, _ := newTestIssuer(t)
+
+	auth := testAuthorization()
+	auth.Resource = "https://api.example.com"
+
+	ts, err := iss.Issue(t.Context(), auth, "", false)
+	require.NoError(t, err)
+
+	atClaims := decodeClaims(t, ts.AccessToken)
+	require.Equal(t, Audience{"https://api.example.com"}, atClaims.audience())
+	require.Empty(t, atClaims.AuthorizingParty, "a single-resource audience needs no azp")
+
+	idClaims := decodeClaims(t, ts.IDToken)
+	require.Equal(t, Audience{"client-1"}, idClaims.audience(), "ID token audience must always be the client, never the resource")
+}
+
+// TestIssuerNoResourceIndicator checks the pre-RFC-8707 behavior is unchanged
+// when the client supplied no resource.
+func TestIssuerNoResourceIndicator(t *testing.T) {
+	iss, _ := newTestIssuer(t)
+
+	ts, err := iss.Issue(t.Context(), testAuthorization(), "", false)
+	require.NoError(t, err)
+
+	atClaims := decodeClaims(t, ts.AccessToken)
+	require.Equal(t, Audience{"client-1"}, atClaims.audience())
 }
